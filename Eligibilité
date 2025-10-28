@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Calcul Ancienneté Services Publics</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; }
+    label, input, button { margin: 5px 0; display: block; }
+    table { border-collapse: collapse; width: 100%; margin-top: 10px; }
+    th, td { border: 1px solid #999; padding: 8px; text-align: center; }
+    #result { margin-top: 20px; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>Calcul Ancienneté Services Publics</h1>
+
+  <form id="contractForm">
+    <label>Date début (AAAA-MM-JJ) :
+      <input type="date" id="startDate" required />
+    </label>
+    <label>Date fin (AAAA-MM-JJ) :
+      <input type="date" id="endDate" required />
+    </label>
+    <label>Heures par semaine (ex: 18 = 100%) :
+      <input type="number" id="hours" min="1" max="18" required />
+    </label>
+    <button type="submit">Ajouter contrat</button>
+  </form>
+
+  <table id="contractsTable">
+    <thead>
+      <tr><th>Date Début</th><th>Date Fin</th><th>Heures</th><th>Action</th></tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <button id="calculateBtn">Calculer Ancienneté</button>
+
+  <div id="result"></div>
+
+  <script>
+    const form = document.getElementById('contractForm');
+    const tbody = document.querySelector('#contractsTable tbody');
+    const resultDiv = document.getElementById('result');
+    const contracts = [];
+
+    form.addEventListener('submit', function(e) {
+      e.preventDefault();
+      const startDate = document.getElementById('startDate').value;
+      const endDate = document.getElementById('endDate').value;
+      const hours = parseInt(document.getElementById('hours').value, 10);
+      if (startDate > endDate) {
+        alert('La date de début doit être avant la date de fin.');
+        return;
+      }
+      contracts.push({startDate, endDate, hours});
+      addContractRow(startDate, endDate, hours);
+      form.reset();
+    });
+
+    function addContractRow(start, end, hours) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${start}</td>
+        <td>${end}</td>
+        <td>${hours}</td>
+        <td><button type="button" onclick="removeContract(this)">Supprimer</button></td>
+      `;
+      tbody.appendChild(tr);
+    }
+
+    window.removeContract = function(button) {
+      const row = button.closest('tr');
+      const index = Array.from(tbody.children).indexOf(row);
+      contracts.splice(index, 1);
+      row.remove();
+    };
+
+    function calculateSeniority(contracts) {
+      function parseDate(s) { return new Date(s + 'T00:00:00'); }
+      
+      // Regroupement par année scolaire (1er sept - 31 août)
+      const years = {};
+      contracts.forEach(c => {
+        let start = parseDate(c.startDate);
+        let end = parseDate(c.endDate);
+        // Définition année scolaire
+        let schoolYearStart = (start.getMonth() + 1 >= 9) ? start.getFullYear() : start.getFullYear() -1;
+        if (!years[schoolYearStart]) years[schoolYearStart] = [];
+        years[schoolYearStart].push({start, end, hours: c.hours});
+      });
+
+      let totalYears = 0;
+
+      for (const year in years) {
+        let jours50Plus = 0;
+        let joursMoins50 = 0;
+
+        years[year].forEach(c => {
+          let timeDiff = (c.end - c.start) / (1000*3600*24) + 1;
+          let quotite = c.hours / 18;
+          if (quotite >= 0.5) jours50Plus += timeDiff;
+          else joursMoins50 += timeDiff;
+        });
+
+        // 183 jours = env 6 mois
+        if (jours50Plus >= 183) totalYears += 1;
+        else totalYears += 0.5;
+      }
+
+      const annees = Math.floor(totalYears);
+      const mois = Math.round((totalYears - annees) * 12);
+      return {annees, mois};
+    }
+
+    document.getElementById('calculateBtn').addEventListener('click', () => {
+      if (contracts.length === 0) {
+        alert('Veuillez ajouter au moins un contrat.');
+        return;
+      }
+      const seniorite = calculateSeniority(contracts);
+      resultDiv.textContent = `Ancienneté totale : ${seniorite.annees} an(s) et ${seniorite.mois} mois`;
+    });
+  </script>
+</body>
+</html> 
